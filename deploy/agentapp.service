@@ -1,0 +1,17 @@
+[Unit]
+Description=Agentic AI Assignment Assistant (FastAPI)
+After=network.target
+
+[Service]
+User=agentsvc
+Group=agentsvc
+WorkingDirectory=/opt/agentapp/app
+EnvironmentFile=/opt/agentapp/.env
+ExecStart=/opt/agentapp/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
