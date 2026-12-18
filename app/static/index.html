@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assignment Agent</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; max-width: 820px; margin: 24px auto; padding: 0 16px; color: #1a1a1a; }
+  h1 { font-size: 22px; margin: 0 0 4px; color: #1f3a8a; }
+  .sub { color: #555; margin: 0 0 16px; }
+  .row { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+  button { padding: 10px 16px; border: 0; border-radius: 8px; background: #1f3a8a; color: #fff; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  .card { border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; margin-top: 16px; }
+  .tool { background: #f7f9fc; border-left: 4px solid #1f3a8a; padding: 6px 10px; margin-top: 6px; font-family: monospace; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid #e5e9f0; vertical-align: top; word-break: break-word; }
+  .muted { color: #555; }
+</style>
+</head>
+<body>
+<h1>Assignment Agent</h1>
+<p class="sub">Type an instruction. Example: Add Cloud assignment for Cloud Computing due Friday</p>
+<div class="row">
+  <input id="msg" type="text" maxlength="500" placeholder="Type your instruction here">
+  <button id="send">Send</button>
+</div>
+<div class="card"><b>Answer</b>
+  <div id="answer" class="muted">Nothing yet.</div>
+  <div id="steps"></div>
+</div>
+<div class="card"><b>Tasks</b> <button id="refresh" style="padding:4px 10px;font-size:13px">Refresh</button>
+  <table id="tasks"></table>
+</div>
+<div class="card"><b>Agent history</b>
+  <table id="hist"></table>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function cell(tr, text, tag) {
+  const c = document.createElement(tag || 'td');
+  c.textContent = (text === null || text === undefined) ? '' : text;
+  tr.appendChild(c);
+}
+
+function fill(table, headers, rows) {
+  table.replaceChildren();
+  const h = document.createElement('tr');
+  headers.forEach((x) => cell(h, x, 'th'));
+  table.appendChild(h);
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    r.forEach((v) => cell(tr, v));
+    table.appendChild(tr);
+  });
+}
+
+async function loadTasks() {
+  try {
+    const d = await (await fetch('/api/tasks')).json();
+    fill($('tasks'), ['ID', 'Title', 'Course', 'Due', 'Status'],
+      d.map((t) => [t.id, t.title, t.course, t.due_date, t.status]));
+  } catch (e) { /* ignore */ }
+}
+
+async function loadHistory() {
+  try {
+    const d = await (await fetch('/api/history')).json();
+    fill($('hist'), ['Time', 'Request', 'Tool', 'Result'],
+      d.map((x) => [x.created_at, x.user_request, x.tool_used, x.result]));
+  } catch (e) { /* ignore */ }
+}
+
+async function send() {
+  const text = $('msg').value.trim();
+  if (!text) return;
+  $('send').disabled = true;
+  $('answer').textContent = 'Thinking...';
+  $('steps').replaceChildren();
+  try {
+    const r = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text })
+    });
+    let d = {}; try { d = await r.json(); } catch (e) { d = { detail: 'Server error ' + r.status }; }
+    if (!r.ok) {
+      $('answer').textContent = d.detail || 'Error';
+    } else {
+      $('answer').textContent = d.answer;
+      (d.steps || []).forEach((s) => {
+        const div = document.createElement('div');
+        div.className = 'tool';
+        div.textContent = 'Tool: ' + s.tool + '\nArguments: ' + JSON.stringify(s.args) + '\nResult: ' + JSON.stringify(s.result);
+        $('steps').appendChild(div);
+      });
+      $('msg').value = '';
+    }
+  } catch (e) {
+    $('answer').textContent = 'Network error';
+  }
+  $('send').disabled = false;
+  loadTasks();
+  loadHistory();
+}
+
+$('send').addEventListener('click', send);
+$('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+$('refresh').addEventListener('click', () => { loadTasks(); loadHistory(); });
+loadTasks();
+loadHistory();
+</script>
+</body>
+</html>
